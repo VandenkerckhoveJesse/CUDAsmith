@@ -33,6 +33,7 @@ class CUDAOptions {
   DEFINE_CUDAFLAG(output, const char*)
   DEFINE_CUDAFLAG(safe_math, bool)
   DEFINE_CUDAFLAG(small, bool)
+  DEFINE_CUDAFLAG(tiny, bool)
   DEFINE_CUDAFLAG(track_divergence, bool)
   DEFINE_CUDAFLAG(vectors, bool)
   //add by wxy 2018-03-15

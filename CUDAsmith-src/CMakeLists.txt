@@ -230,6 +230,8 @@ add_executable(CUDASmith
         src/CUDASmith/CUDAOutputMgr.h
         src/CUDASmith/CUDAProgramGenerator.cpp
         src/CUDASmith/CUDAProgramGenerator.h
+        src/CUDASmith/TinyProgramGenerator.cpp
+        src/CUDASmith/TinyProgramGenerator.h
         src/CUDASmith/Globals.cpp
         src/CUDASmith/Globals.h
         src/CUDASmith/CUDARandomProgramGenerator.cpp

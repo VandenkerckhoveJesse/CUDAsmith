@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iostream>
 
 #include "AbsProgramGenerator.h"
@@ -10,6 +11,7 @@
 #include "CUDASmith/CUDAOptions.h"
 #include "CUDASmith/CUDAOutputMgr.h"
 #include "CUDASmith/CUDAProgramGenerator.h"
+#include "CUDASmith/TinyProgramGenerator.h"
 #include "platform.h"
 
 extern bool g_Tgoff;
@@ -149,6 +151,11 @@ int main(int argc, char **argv) {
       continue;
     }
 
+    if (!strcmp(argv[idx], "--tiny")) {
+      CUDASmith::CUDAOptions::tiny(true);
+      continue;
+    }
+
     if (!strcmp(argv[idx], "--track_divergence")) {
       CUDASmith::CUDAOptions::track_divergence(true);
       continue;
@@ -191,6 +198,22 @@ int main(int argc, char **argv) {
     cout << "error: can't create AbsProgramGenerator. csmith init failed!"
          << std::endl;
     return -1;
+  }
+
+  if (CUDASmith::CUDAOptions::tiny()) {
+    // The tiny grammar needs the seeded RNG, but none of the Csmith AST,
+    // global-state wrappers, or hashing infrastructure.
+    std::ofstream out(CUDASmith::CUDAOptions::output());
+    CUDASmith::GenerateTinyProgram(out, g_Seed);
+    out.flush();
+    if (!out) {
+      std::cerr << "Could not write " << CUDASmith::CUDAOptions::output()
+                << std::endl;
+      delete generator;
+      return 1;
+    }
+    delete generator;
+    return 0;
   }
 
   // Now create our program generator for OpenCL.
