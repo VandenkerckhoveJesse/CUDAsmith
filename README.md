@@ -67,64 +67,34 @@ Uses ‘--fake_divergence --group_divergence --vectors --inter_thread_comm --ato
 
 Uses ‘--fake_divergence --group_divergence --vectors --inter_thread_comm -- atomics --atomic_reductions --emi 0’ to generate the fcb_off cases, these cases are the base cases which have no false code block.
 
-## Readable kernels with `--tiny`
-
-Rebuild from source to use `--tiny` (the checked-in binary is unchanged):
+## Tiny preset
 
 ```bash
-# Unpruned case: disable the existing default EMI pruning.
-CUDAsmith-src/build/CUDASmith --seed 1 --tiny --emi 1 \
-  --emi_p_leaf 0 --emi_p_compound 0 --emi_p_lift 0 -o tiny.cu
-# Same seed, all dead statements pruned; --emi 0 omits the entire guard.
-CUDAsmith-src/build/CUDASmith --seed 1 --tiny --emi 1 \
-  --emi_p_leaf 100 -o tiny-pruned.cu
-nvcc -std=c++11 -O2 -arch=sm_86 -ptx tiny.cu -o tiny.ptx
+./CUDASmith --tiny --seed 1 --emi 1 -o tiny.cu
 ```
 
-Tiny cases contain exactly one `extern "C" __global__ void entry`, no generated
-device helpers, and at most **24 complete source lines**, including comments and
-blank lines (within the 50-line limit). There is one scalar `long` local, at most
-four live updates, three EMI updates, and one direct output store. Expressions
-use a single `+=`, `*=`, or `^=` with small positive constants. There are no
-structs, unions, local arrays, pointer chains, loops, nested conditionals,
-barriers, or state hashing. Arithmetic is bounded even when the EMI guard is true.
+`--tiny` uses the ordinary generator, emitter, initialization, checksum, and EMI
+paths. It overrides `--small` with `max_funcs(1)`, `max_block_size(2)`,
+`max_blk_depth(1)`, and `max_expr_depth(2)`. Parameters are restricted, and random
+arrays, pointers, structs, unions, gotos, embedded assignments, and comma
+expressions are disabled. Scalar variable counts are reduced indirectly by these
+limits; the existing generator has no direct scalar-variable count option.
 
-Every source includes the launch, input initialization, and expected result:
+`max_funcs(1)` produces **one generated device function plus the single entry
+kernel**, not a kernel-only program. The emitter still creates its global-state
+struct and pointer, initialization, and checksum code. Fifty lines is a target,
+not a guaranteed limit. Removing the helper or enforcing a strict line budget
+would require changes beyond generation settings. Other CUDA feature flags can
+add their usual code and buffers.
 
-- Launch **one block with one thread**, `entry<<<1, 1>>>`.
-- `result`: one Linux 64-bit `long` (8 bytes), with no initialization needed.
-- With `--emi 1` or `--emi 0`, `emi_input`: at least two 32-bit integers, copied
-  to the GPU as `{1024, 1023}`, i.e. `emi_input[i] = 1024 - i` for `i = 0, 1`.
-  The guard `emi_input[0] < emi_input[1]` is false. Ascending inputs make it true.
-- Without `--emi`, the signature is `entry(long* result)`.
+EMI insertion and pruning are unchanged, including the possibility of no EMI
+guard for a particular seed. Set `--emi_p_leaf 0 --emi_p_compound 0 --emi_p_lift 0`
+for an unpruned case, and vary the existing pruning options with the same seed
+for variants. Equivalence requires inputs that make the existing guards false.
 
-Copy the single output back after completion. Seed 1 yields `result[0] == 163`
-for the documented inputs in original and pruned cases. No project headers are
-needed to compile the generated source.
-
-`// EMI region 0 begin/end` markers surround the mutation region. `--emi 1`
-always generates one guard with one to three statements before pruning.
-`--emi_p_leaf N` removes each statement with N percent probability (default 10);
-0 retains all, and 100 leaves an empty guard. `--emi_p_compound` and `--emi_p_lift`
-are accepted but have no applicable nested compounds in tiny cases. `--emi 0`
-omits the guard, retaining the EMI argument. All lines outside the markers stay
-identical for the same seed across pruning settings and `--emi 0`.
-
-`--tiny` takes precedence over `--small` and rejects other CUDA feature flags,
-including `--TG`, that require a different grammar or launch. `--no-safe_math`
-is accepted; tiny arithmetic needs no wrappers. Generation without `--tiny`
-is unchanged.
-
-The regression script checks 103 seeds, deterministic output, the 50-line and
-feature limits, unchanged live code, and equivalence by compiling and executing
-variants as host C++ (Python 3 and a C++11 compiler required):
-
-```bash
-python3 CUDAsmith-src/tests/test_tiny.py CUDAsmith-src/build/CUDASmith
-# Also compile for sm_86 at -O2, check distinct original/pruned PTX instructions,
-# and run all variants on a CUDA GPU (omit --run-cuda for compilation only):
-python3 CUDAsmith-src/tests/test_tiny.py CUDAsmith-src/build/CUDASmith \
-  --nvcc nvcc --run-cuda
-```
-
-CUDA compilation and execution checks are reported as skipped unless requested.
+Representative output line counts and runtime validation have not been measured
+for this revision: compilation and execution remain disabled at the user's
+request. The source-level function count is one kernel plus one device function
+for seeds 1, 2, and 42; line counts, reproducibility, CUDA compilation, and runtime
+EMI equivalence remain unverified. Earlier measurements from the separate tiny
+emitter do not apply to this preset.

@@ -98,6 +98,25 @@ void CUDAOptions::ResolveCGOptions() {
     CGOptions::max_array_length(7);
   }
 
+  // Tighter limits using the normal generation, output, and EMI paths.
+  if (tiny_) {
+    CGOptions::max_funcs(1);  // One device function plus the entry kernel.
+    CGOptions::max_params(1);
+    CGOptions::func1_max_params(0);
+    CGOptions::max_blk_depth(1);
+    CGOptions::max_expr_depth(2);
+    CGOptions::max_block_size(2);
+    CGOptions::arrays(false);
+    CGOptions::array_ops(false);
+    CGOptions::pointers(false);
+    CGOptions::use_struct(false);
+    CGOptions::use_union(false);
+    CGOptions::jumps(false);
+    CGOptions::gotos(false);
+    CGOptions::use_embedded_assigns(false);
+    CGOptions::use_comma_exprs(false);
+  }
+
   // Barrier specific stuff.
   if (track_divergence_) {
     // Must disable arrays for barrier stuff, as value is produced when printed.
@@ -127,24 +146,6 @@ void CUDAOptions::ResolveCGOptions() {
 }
 
 bool CUDAOptions::Conflict() {
-  if (tiny_) {
-    // Tiny uses its own bounded scalar grammar, not the Csmith AST or the
-    // multi-threaded CUDA extensions. Reject features it cannot honor.
-    if (atomic_reductions_ || atomics_ || barriers_ || divergence_ || embedded_ ||
-        fake_divergence_ || group_divergence_ || inter_thread_comm_ ||
-        message_passing_ || track_divergence_ || vectors_ || TG_) {
-      std::cout << "--tiny supports scalar generation and --emi only; "
-                   "remove other CUDA feature flags." << std::endl;
-      return true;
-    }
-    if (emi_p_leaf_ < 0 || emi_p_leaf_ > 100 ||
-        emi_p_compound_ < 0 || emi_p_compound_ > 100 ||
-        emi_p_lift_ < 0 || emi_p_lift_ > 100) {
-      std::cout << "--tiny EMI pruning probabilities must be in [0, 100]."
-                << std::endl;
-      return true;
-    }
-  }
   if (barriers_ && divergence_ && !track_divergence_) {
     std::cout << "Divergence tracking must be enabled when generating barriers "
                  "and divergence." << std::endl;
