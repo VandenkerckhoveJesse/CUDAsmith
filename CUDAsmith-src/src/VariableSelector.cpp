@@ -1231,6 +1231,9 @@ VariableSelector::select(Effect::Access access,
 			   eMatchType mt, eVariableScope scope)
 {
 	DEPTH_GUARD_BY_TYPE_RETURN_WITH_FLAG(dtSelectVariable, scope, NULL);
+	// Tiny assignments must affect the state handled by the existing checksum.
+	// One assignment with a leaf RHS needs at most two scalar variables.
+	if (CUDASmith::CUDAOptions::tiny()) scope = eGlobal;
 	VariableSelectFilter filter(cg_context);
 	if (scope == MAX_VAR_SCOPE) {
 		scope = VariableSelectionProbability(scope, &filter);

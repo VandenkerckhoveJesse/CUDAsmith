@@ -8,6 +8,7 @@
 #define _CUDASMITH_CLOUTPUTMGR_H_
 
 #include <fstream>
+#include <sstream>
 #include <string>
 
 #include "CommonMacros.h"
@@ -44,6 +45,7 @@ class CUDAOutputMgr : public OutputMgr {
 
  private:
   std::ofstream out_;
+  std::ostringstream tiny_out_;
 
   DISALLOW_COPY_AND_ASSIGN(CUDAOutputMgr);
 };

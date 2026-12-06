@@ -21,6 +21,7 @@ DistributionTable *cl_stmt_table = NULL;
 
 CUDAStatement *CUDAStatement::make_random(CGContext& cg_context,
     enum CUDAStatementType st) {
+  if (CUDAOptions::tiny() && st == kNone) st = kEMI;
 //   cout<<"make random for clStatement"<<endl;
   //  cout<<(st==kNone)<<endl;
   // kNone means no statement type has been specified. A statement type will be

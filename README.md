@@ -70,31 +70,51 @@ Uses ‘--fake_divergence --group_divergence --vectors --inter_thread_comm -- at
 ## Tiny preset
 
 ```bash
-./CUDASmith --tiny --seed 1 --emi 1 -o tiny.cu
+./CUDASmith --tiny --seed 4 --emi 1 \
+  --emi_p_leaf 0 --emi_p_compound 0 --emi_p_lift 0 -o tiny.cu
+./CUDASmith --tiny --seed 4 --emi 1 --emi_p_leaf 100 -o tiny-pruned.cu
 ```
 
-`--tiny` uses the ordinary generator, emitter, initialization, checksum, and EMI
-paths. It overrides `--small` with `max_funcs(1)`, `max_block_size(2)`,
-`max_blk_depth(1)`, and `max_expr_depth(2)`. Parameters are restricted, and random
-arrays, pointers, structs, unions, gotos, embedded assignments, and comma
-expressions are disabled. Scalar variable counts are reduced indirectly by these
-limits; the existing generator has no direct scalar-variable count option.
+Tiny mode uses the existing random assignment generator, EMI controller/pruner,
+state initialization, and checksum output. It generates one scalar assignment
+with a leaf expression and at most two scalar state variables. There are no
+loops or nested conditionals. With `--emi 1`, the assignment is always generated
+inside a tracked EMI guard, with a nonempty body before pruning. Existing
+pruning probabilities apply; `--emi 0` omits the region as before.
 
-`max_funcs(1)` produces **one generated device function plus the single entry
-kernel**, not a kernel-only program. The emitter still creates its global-state
-struct and pointer, initialization, and checksum code. Fifty lines is a target,
-not a guaranteed limit. Removing the helper or enforcing a strict line budget
-would require changes beyond generation settings. Other CUDA feature flags can
-add their usual code and buffers.
+To eliminate generated device helpers, the normal `func_1` AST is made void and
+its body is emitted inside `entry` through `Block::Output`. Its declarations and
+device definition are omitted. Initialization, the state struct, checksum calls,
+and kernel arguments are retained. Unused divergence macros are omitted in tiny
+output. Existing functions supplied by `CUDA.h` are unchanged.
 
-EMI insertion and pruning are unchanged, including the possibility of no EMI
-guard for a particular seed. Set `--emi_p_leaf 0 --emi_p_compound 0 --emi_p_lift 0`
-for an unpruned case, and vary the existing pruning options with the same seed
-for variants. Equivalence requires inputs that make the existing guards false.
+Every successful tiny output contains exactly one kernel, `entry`, no generated
+device helpers, and at most **50 complete source lines**, including comments and
+blank lines. The complete file is buffered and checked before it is written.
+Generation makes one attempt and exits with an explicit error on invalid or
+oversized output; it never truncates source. Other CUDA feature flags requiring
+additional state or control flow are rejected with `--tiny`. `--small` can be
+combined with `--tiny`; the tiny limits take precedence.
 
-Representative output line counts and runtime validation have not been measured
-for this revision: compilation and execution remain disabled at the user's
-request. The source-level function count is one kernel plus one device function
-for seeds 1, 2, and 42; line counts, reproducibility, CUDA compilation, and runtime
-EMI equivalence remain unverified. Earlier measurements from the separate tiny
-emitter do not apply to this preset.
+The existing guard compares `emi_input[0] < emi_input[1]`. Descending integers,
+for example `emi_input[i] = 1024 - i`, make it false. Ascending inputs make it
+true. Tiny launch dimensions remain in the usual header and are fixed at one
+block with one thread. The `result` and `emi_input` argument contract is unchanged.
+
+The following optional check covers seeds 1, 3, 4, every seed from 0 through 31,
+and two larger seeds. It prints complete file line/function counts and checks
+mandatory EMI, pruning isolation, and reproducibility. CUDA checks compile at
+`-O2 -arch=sm_86`, compare actual original/pruned checksums for descending inputs,
+require a representative output change for ascending inputs, and compare PTX
+instructions. No expected-result evaluator is used.
+
+```bash
+python3 CUDAsmith-src/tests/test_tiny.py CUDAsmith-src/build/CUDASmith
+# Add --baseline /path/to/old/CUDASmith to compare existing modes byte for byte.
+python3 CUDAsmith-src/tests/test_tiny.py CUDAsmith-src/build/CUDASmith \
+  --nvcc nvcc --run-cuda
+```
+
+These checks have not been run for this revision, per the no-compilation/no-
+execution instruction. Actual per-seed line counts, NVCC compilation, runtime
+EMI equivalence, and PTX differences remain unverified.

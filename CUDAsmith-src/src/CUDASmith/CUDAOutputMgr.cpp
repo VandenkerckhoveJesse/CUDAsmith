@@ -1,8 +1,12 @@
 #include "CUDASmith/CUDAOutputMgr.h"
 
 #include <cstdio>
+#include <algorithm>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
+
+#include "Block.h"
 
 #include "CUDASmith/CUDAOptions.h"
 #include "CUDASmith/CUDAProgramGenerator.h"
@@ -121,12 +125,14 @@ void CUDAOutputMgr::OutputHeader(int argc, char *argv[], unsigned long seed)
 		*/
     //Guai 20160905 End
 
-    // Macro for expanding GROUP_DIVERGE
-    ExpressionIDGroupDiverge::OutputGroupDivergenceMacro(out);
-    out << std::endl;
-    // Macro for expanding FAKE_DIVERGE.
-    ExpressionIDFakeDiverge::OutputFakeDivergenceMacro(out);
-    out << std::endl;
+    if (!CUDAOptions::tiny()) {
+        // Macro for expanding GROUP_DIVERGE
+        ExpressionIDGroupDiverge::OutputGroupDivergenceMacro(out);
+        out << std::endl;
+        // Macro for expanding FAKE_DIVERGE.
+        ExpressionIDFakeDiverge::OutputFakeDivergenceMacro(out);
+        out << std::endl;
+    }
 
     out << std::endl;
     out << "// Seed: " << seed << std::endl;
@@ -153,6 +159,8 @@ void CUDAOutputMgr::OutputHeader(int argc, char *argv[], unsigned long seed)
 void CUDAOutputMgr::Output()
 {
     std::ostream &out = get_main_out();
+    if (CUDAOptions::tiny() && VariableSelector::GetGlobalVariables()->size() > 2)
+        throw std::runtime_error("--tiny: exceeded two scalar state variables");
     OutputStructUnionDeclarations(out);
     //printf("CUDAOutputMgr::Output:___LINE___");
     // Type of message_t, for message passing.
@@ -165,13 +173,27 @@ void CUDAOutputMgr::Output()
     globals->ModifyGlobalVariableReferences();
     globals->AddGlobalStructToAllFunctions();
 
-    OutputForwardDeclarations(out);
-    OutputFunctions(out);
+    if (!CUDAOptions::tiny()) {
+        OutputForwardDeclarations(out);
+        OutputFunctions(out);
+    }
     OutputEntryFunction(*globals);
+
+    if (CUDAOptions::tiny()) {
+        const std::string source = tiny_out_.str();
+        const size_t lines = std::count(source.begin(), source.end(), '\n') +
+            (!source.empty() && source.back() != '\n');
+        if (lines > 50)
+            throw std::runtime_error("--tiny: complete source exceeds 50 lines");
+        out_ << source;
+        out_.flush();
+        if (!out_) throw std::runtime_error("--tiny: could not write output file");
+    }
 }
 
 std::ostream &CUDAOutputMgr::get_main_out()
 {
+    if (CUDAOptions::tiny()) return tiny_out_;
     return out_;
 }
 
@@ -207,7 +229,8 @@ void CUDAOutputMgr::OutputEntryFunction(Globals &globals)
     if (CUDAOptions::inter_thread_comm())
 	out << ",  long *g_comm_values";
     out << ") {" << std::endl;
-    globals.OutputArrayControlVars(out);
+    if (!CUDAOptions::tiny() || CUDAOptions::emi())
+        globals.OutputArrayControlVars(out);
     globals.OutputBufferInits(out);
     //globals.OutputBufferInitsForEntry(out);
     //globals.OutputBufferInits(out);
@@ -219,10 +242,14 @@ void CUDAOutputMgr::OutputEntryFunction(Globals &globals)
     StatementBarrier::OutputBarrier(out);
     out << std::endl;
 
-    output_tab(out, 1);
-    out << "func_1(";
-    globals.GetGlobalStructVar().Output(out);
-    out << ");" << std::endl;
+    if (CUDAOptions::tiny()) {
+        GetFirstFunction()->body->Output(out, NULL, 1);
+    } else {
+        output_tab(out, 1);
+        out << "func_1(";
+        globals.GetGlobalStructVar().Output(out);
+        out << ");" << std::endl;
+    }
     // If using message passing, check and update constraints to prevent deadlock.
     if (CUDAOptions::message_passing())
 	MessagePassing::OutputMessageEndChecks(out);

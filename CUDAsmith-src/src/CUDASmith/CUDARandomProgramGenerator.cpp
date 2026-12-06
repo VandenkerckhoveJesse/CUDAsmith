@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <stdexcept>
 
 #include "AbsProgramGenerator.h"
 #include "CGOptions.h"
@@ -200,7 +201,13 @@ int main(int argc, char **argv) {
 
   // Now create our program generator for OpenCL.
   CUDASmith::CUDAProgramGenerator cl_generator(g_Seed);
-  cl_generator.goGenerator();
+  try {
+    cl_generator.goGenerator();
+  } catch (const std::runtime_error& error) {
+    std::cerr << error.what() << std::endl;
+    delete generator;
+    return 1;
+  }
 
   // Calls Finalization::doFinalization(), which deletes everything, so must be
   // called after program generation.

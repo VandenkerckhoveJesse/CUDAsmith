@@ -5,7 +5,9 @@
 #include <memory>
 #include <string>
 #include <iostream>
+#include <stdexcept>
 
+#include "Block.h"
 #include "CUDASmith/CUDAExpression.h"
 #include "CUDASmith/CUDAOptions.h"
 #include "CUDASmith/CUDAVariable.h"
@@ -22,6 +24,7 @@
 #include "CUDASmith/StatementMessage.h"
 #include "CUDASmith/Vector.h"
 #include "Function.h"
+#include "Error.h"
 #include "Type.h"
 
 //add  by wxy 2018-03-20
@@ -67,6 +70,21 @@ void CUDAProgramGenerator::goGenerator() {
   // outputting the program.
   GenerateAllTypes();
   GenerateFunctions();
+
+  if (CUDAOptions::tiny()) {
+    if (Error::get_error() != SUCCESS || get_all_functions().size() != 1 ||
+        !GetFirstFunction()->body)
+      throw std::runtime_error("--tiny: random generation failed");
+    if (CUDAOptions::emi()) {
+      const Block *body = GetFirstFunction()->body;
+      const StatementEMI *emi = body->stms.empty() ? NULL :
+          dynamic_cast<const StatementEMI *>(body->stms.front());
+      std::vector<const Block *> branches;
+      if (emi) emi->get_blocks(branches);
+      if (branches.empty() || branches.front()->stms.empty())
+        throw std::runtime_error("--tiny: no nonempty EMI region generated");
+    }
+  }
 
   // If tracking divergence is set, perform the tracking now.
   std::unique_ptr<Divergence> div;
@@ -163,6 +181,7 @@ void CUDAProgramGenerator::InitRuntimeParameters() {
   localDim = new std::vector<unsigned int>(no_dims, 1);
   std::vector<unsigned int>& globalDim = *CUDASmith::globalDim;
   std::vector<unsigned int>& localDim = *CUDASmith::localDim;
+  if (CUDAOptions::tiny()) return;  // One block, one thread.
   std::vector<unsigned int> chosen_div;
   std::vector<unsigned int> divisors;
   for (unsigned int i = 0; i < no_dims; i++) {

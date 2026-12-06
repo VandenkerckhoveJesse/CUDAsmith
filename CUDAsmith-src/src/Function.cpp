@@ -62,6 +62,7 @@
 #include "DepthSpec.h"
 #include "ExtensionMgr.h"
 #include "OutputMgr.h"
+#include "CUDASmith/CUDAOptions.h"
 
 using namespace std;
 
@@ -454,6 +455,9 @@ Function::make_first(void)
 	CVQualifiers ret_qfer = CVQualifiers::random_qualifiers(ty); 
 	ERROR_GUARD(NULL);
 	f->rv = Variable::CreateVariable(rvname, ty, NULL, &ret_qfer);
+	// Keep the normal nonvoid dummy variable, but generate no return statements
+	// in a tiny body: it falls through to the kernel's existing checksum code.
+	if (CUDASmith::CUDAOptions::tiny()) f->return_type = Type::void_type;
 
 	// create a fact manager for this function, with empty global facts 
 	FactMgr* fm = new FactMgr(f);
@@ -463,6 +467,7 @@ Function::make_first(void)
 
 	// No Parameter List
 	f->GenerateBody(CGContext::get_empty_context());
+	ERROR_GUARD(NULL);
 	if (CGOptions::inline_function() && rnd_flipcoin(InlineFunctionProb))
 		f->is_inlined = true;
 	fm->setup_in_out_maps(true);

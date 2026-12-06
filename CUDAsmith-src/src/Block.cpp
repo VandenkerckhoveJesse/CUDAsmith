@@ -174,7 +174,14 @@ Block::make_random(CGContext &cg_context, bool looping)
 		BREAK_NOP; // for debugging
 	for (i = 0; i <= max; ++i)
 	{
-		Statement *s = Statement::make_random(cg_context);
+		// Reserve the tiny root's statement for a real, tracked EMI region.
+		// Its body uses the ordinary assignment generator, without control flow.
+		eStatementType type = MAX_STATEMENT_TYPE;
+		if (CUDASmith::CUDAOptions::tiny()) {
+			type = CUDASmith::CUDAOptions::emi() && b->parent == NULL
+				? eCUDAStatement : eAssign;
+		}
+		Statement *s = Statement::make_random(cg_context, type);
 		// In the exhaustive mode, Statement::make_random could return NULL;
 		if (!s)
 			break;
@@ -318,7 +325,7 @@ OutputStatementList(const vector<Statement *> &stms, std::ostream &out, FactMgr 
 		const Statement *stm = stms[i];
 		//add by wxy 2018-03-26
         //避免插入到末尾
-		const Statement *stm_next = stms[i+1];
+		const Statement *stm_next = i + 1 < len ? stms[i+1] : NULL;
 	    if (i==len-1&&dynamic_cast<CUDASmith::StatementTG*>((Statement *)stm)!=NULL){
 			return;
 		}
